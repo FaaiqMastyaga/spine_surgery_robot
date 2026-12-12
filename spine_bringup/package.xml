@@ -1,0 +1,25 @@
+<?xml version="1.0"?>
+<?xml-model href="http://download.ros.org/schema/package_format3.xsd" schematypens="http://www.w3.org/2001/XMLSchema"?>
+<package format="3">
+  <name>spine_bringup</name>
+  <version>0.0.0</version>
+  <description>Launches the spine surgery robot: tracker, camera lock, MPC, align executive, Slicer bridge, dashboard, robot.</description>
+  <maintainer email="faaiqmastyaga@gmail.com">dian</maintainer>
+  <license>TODO: License declaration</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <exec_depend>aimooe_ros2</exec_depend>
+  <exec_depend>spine_camera_lock</exec_depend>
+  <exec_depend>spine_controller</exec_depend>
+  <exec_depend>spine_gui</exec_depend>
+  <exec_depend>spine_align</exec_depend>
+  <exec_depend>slicer_bridge</exec_depend>
+
+  <test_depend>ament_lint_auto</test_depend>
+  <test_depend>ament_lint_common</test_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+  </export>
+</package>
