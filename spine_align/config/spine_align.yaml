@@ -1,0 +1,35 @@
+spine_align:
+  ros__parameters:
+    # Frames
+    base_frame: elfin_base_link
+    camera_frame: aimooe_camera_link
+    tool_frame: pen_tip_link        # the sleeve's tip link once it exists
+    tool_axis: "-z"                 # the tool frame axis that points out of the tip, into the patient
+    target_pose_topic: /align/target_pose
+
+    # Where the tool stops on the screw axis (m)
+    standoff_m: 0.10                # tip this far short of the entry point
+    approach_extra_m: 0.10          # first waypoint this much further back on the axis
+    max_start_distance_m: 0.30      # refuse to start from further than this from the first waypoint
+
+    # Pace of the streamed reference
+    approach_speed_mps: 0.03
+    approach_rot_speed_dps: 10.0
+    insert_speed_mps: 0.01          # the last stretch along the axis
+    control_rate_hz: 100.0
+
+    # When a waypoint counts as reached
+    waypoint_tol_mm: 2.0
+    waypoint_tol_deg: 2.0
+    final_tol_mm: 1.0
+    final_tol_deg: 1.0
+    settle_cycles: 20               # consecutive ticks within tolerance after the ramp ends
+    settle_timeout_s: 10.0          # stop if not settled this long after the ramp ends
+
+    # DRB
+    drb_max_age_s: 0.15
+    drb_average_frames: 10
+    drb_moved_warn_mm: 2.0
+
+    # false only for bench tests without slicer_bridge
+    require_bridge_gate: true
