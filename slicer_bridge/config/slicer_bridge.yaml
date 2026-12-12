@@ -1,0 +1,15 @@
+slicer_bridge:
+  ros__parameters:
+    # Where Slicer connects. 0.0.0.0 listens on every interface (the switch to the Slicer PC included).
+    bind_host: 0.0.0.0
+    port: 18950
+
+    # The ROS copy of Slicer's case DRB lives here (same dir as aimooe_ros2's tracker_params.yaml tools_dir).
+    # Align is refused unless <tools_dir>/<drb_tool>.aimtool has the sha256 Slicer sends.
+    tools_dir: /home/dian/.aimooe/tools/surface_tracking
+
+    # Told to Slicer in the hello; keep equal to spine_align's standoff_m.
+    standoff_m: 0.10
+
+    # Slicer pings every 0.5 s; this long without any line disarms and stops a move.
+    link_timeout_s: 2.0
