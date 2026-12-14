@@ -6,7 +6,9 @@
 // the angular velocity (exact at zero error, close for small errors), so the orientation rows of
 // the model need no RPY-rate mapping.
 //
-// Input u (6): the commanded twist [v (3), w (3)], reached through a first-order lag tau.
+// Input u (6): the commanded twist [v (3), w (3)]. The velocity follows it through a first-order
+// lag tau and settles at gain * u: through MoveIt Servo the Elfin reaches only a fraction of each
+// commanded twist (about 0.12 at publish_period 0.010, measured 2026-12-14).
 #pragma once
 
 #include <Eigen/Dense>
@@ -18,8 +20,8 @@ namespace mpc_model {
 // Rotation vector of current * target^-1, base frame, norm in [0, pi].
 Eigen::Vector3d orientationError(const Eigen::Quaterniond& current, const Eigen::Quaterniond& target);
 
-// Discrete model x+ = A x + B u for one step dt: A 12x12, B 12x6.
-void buildModel(double dt, double tau, Eigen::MatrixXd& A, Eigen::MatrixXd& B);
+// Discrete model x+ = A x + B u for one step dt: A 12x12, B 12x6. gain: steady velocity / command.
+void buildModel(double dt, double tau, double gain, Eigen::MatrixXd& A, Eigen::MatrixXd& B);
 
 // [position, orientationError(current, target), linear_vel, angular_vel].
 Eigen::VectorXd stateVector(const Eigen::Vector3d& position, const Eigen::Quaterniond& current,

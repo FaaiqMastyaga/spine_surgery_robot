@@ -42,7 +42,7 @@ TEST(OrientationError, QuaternionSignDoesNotMatter) {
 TEST(BuildModel, Shapes) {
   Eigen::MatrixXd A, B;
   const double dt = 0.01, tau = 0.05;
-  mm::buildModel(dt, tau, A, B);
+  mm::buildModel(dt, tau, 1.0, A, B);
   ASSERT_EQ(A.rows(), 12);
   ASSERT_EQ(A.cols(), 12);
   ASSERT_EQ(B.rows(), 12);
@@ -52,6 +52,18 @@ TEST(BuildModel, Shapes) {
   EXPECT_DOUBLE_EQ(A(6, 6), 1.0 - dt / tau);
   EXPECT_DOUBLE_EQ(B(6, 0), dt / tau);
   EXPECT_DOUBLE_EQ(B(0, 0), 0.0);
+}
+
+// A held command settles at gain * command: the arm reaches only a fraction of each Servo twist.
+TEST(BuildModel, HeldCommandSettlesAtGainTimesCommand) {
+  Eigen::MatrixXd A, B;
+  const double dt = 0.01, tau = 0.085, gain = 0.12;
+  mm::buildModel(dt, tau, gain, A, B);
+  Eigen::VectorXd u(6);
+  u << 0.02, -0.01, 0.03, 0.1, -0.2, 0.05;
+  Eigen::VectorXd x = Eigen::VectorXd::Zero(12);
+  for (int k = 0; k < 2000; ++k) x = A * x + B * u;  // 20 s, many time constants
+  EXPECT_LT((x.tail<6>() - gain * u).norm(), 1e-9);
 }
 
 TEST(HoldReference, ZeroFeedForwardIsConstant) {

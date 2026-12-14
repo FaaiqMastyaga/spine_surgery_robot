@@ -17,6 +17,12 @@
     # MPC Tuning
     mpc_horizon: 15
 
+    # Model gain: the arm's steady speed / the commanded twist, in (0, 1]. Through MoveIt Servo
+    # the Elfin reaches only about 0.12 of each twist (direct twist test, 2026-12-14). This holds
+    # only for elfin_servo.yaml publish_period 0.010 and the current drive tuning: re-measure it
+    # if either changes. 1.0 = the arm reaches the full twist.
+    mpc_twist_speed_ratio: 0.12
+
     # Q Penalty (State Tracking)
     # [x, y, z, ex, ey, ez, vx, vy, vz, wx, wy, wz]  (e: orientation error vector)
     mpc_q_diagonal: [20.0, 20.0, 20.0, 20.0, 20.0, 20.0, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1]

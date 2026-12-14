@@ -18,14 +18,14 @@ Eigen::Vector3d orientationError(const Eigen::Quaterniond& current, const Eigen:
   return q.vec() / sin_half * angle;
 }
 
-void buildModel(double dt, double tau, Eigen::MatrixXd& A, Eigen::MatrixXd& B) {
+void buildModel(double dt, double tau, double gain, Eigen::MatrixXd& A, Eigen::MatrixXd& B) {
   const double alpha = dt / tau;
   A = Eigen::MatrixXd::Zero(12, 12);
   A.topLeftCorner(6, 6) = Eigen::MatrixXd::Identity(6, 6);
   A.topRightCorner(6, 6) = Eigen::MatrixXd::Identity(6, 6) * dt;
   A.bottomRightCorner(6, 6) = (1.0 - alpha) * Eigen::MatrixXd::Identity(6, 6);
   B = Eigen::MatrixXd::Zero(12, 6);
-  B.bottomRows(6) = alpha * Eigen::MatrixXd::Identity(6, 6);
+  B.bottomRows(6) = alpha * gain * Eigen::MatrixXd::Identity(6, 6);
 }
 
 Eigen::VectorXd stateVector(const Eigen::Vector3d& position, const Eigen::Quaterniond& current,

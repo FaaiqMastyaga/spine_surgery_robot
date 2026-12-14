@@ -18,6 +18,8 @@
 #include <Eigen/Dense>
 #include <Eigen/Geometry>
 #include <algorithm>
+#include <stdexcept>
+#include <string>
 #include <sched.h>
 #include "spine_controller/mpc_model.hpp"
 #include "spine_controller/mpc_osqp_solver.hpp"
@@ -29,6 +31,9 @@ namespace spine_controller {
 namespace {
 // The first-order lag between a commanded and an achieved twist, as identified in the thesis.
 constexpr double kTwistLagTau = 0.05;
+
+// A ratio above 1 would claim the arm outruns its command; 0 or below would make the model uncontrollable.
+bool validSpeedRatio(double r) { return r > 0.0 && r <= 1.0; }
 
 Eigen::Vector3d toEigen(const geometry_msgs::msg::Vector3& v) { return {v.x, v.y, v.z}; }
 Eigen::Vector3d toEigen(const geometry_msgs::msg::Point& p) { return {p.x, p.y, p.z}; }
@@ -55,6 +60,7 @@ public:
         this->declare_parameter<std::string>("target_pose_topic", "/align/target_pose");
         this->declare_parameter<std::string>("target_twist_topic", "/align/target_twist");
         this->declare_parameter<double>("target_timeout_s", 0.1);
+        this->declare_parameter<double>("mpc_twist_speed_ratio", 1.0);
 
         control_loop_rate_ = this->get_parameter("control_loop_rate").as_double();
         max_linear_vel_ = this->get_parameter("max_linear_vel").as_double();
@@ -64,6 +70,11 @@ public:
         tool_frame_ = this->get_parameter("tool_frame").as_string();
         move_group_ = this->get_parameter("move_group").as_string();
         target_timeout_s_ = this->get_parameter("target_timeout_s").as_double();
+        twist_speed_ratio_ = this->get_parameter("mpc_twist_speed_ratio").as_double();
+        if (!validSpeedRatio(twist_speed_ratio_)) {
+            throw std::invalid_argument("mpc_twist_speed_ratio must be in (0, 1], got " +
+                                        std::to_string(twist_speed_ratio_));
+        }
         const double control_loop_period_ms = 1000.0 / control_loop_rate_;
 
         param_callback_handle_ = this->add_on_set_parameters_callback(
@@ -127,6 +138,7 @@ private:
 
     // --- Parameters ---
     double control_loop_rate_, max_linear_vel_, max_angular_vel_, target_timeout_s_;
+    double twist_speed_ratio_;  // model gain: the arm's steady speed / the commanded twist
     std::string base_frame_, tool_frame_, move_group_;
 
     std::shared_ptr<tf2_ros::Buffer> tf_buffer_;
@@ -187,6 +199,13 @@ private:
                 max_angular_vel_ = param.as_double();
             } else if (param.get_name() == "target_timeout_s") {
                 target_timeout_s_ = param.as_double();
+            } else if (param.get_name() == "mpc_twist_speed_ratio") {
+                if (!validSpeedRatio(param.as_double())) {
+                    result.successful = false;
+                    result.reason = "mpc_twist_speed_ratio must be in (0, 1]";
+                    return result;
+                }
+                twist_speed_ratio_ = param.as_double();
             } else if (param.get_name() == "mpc_horizon") {
                 const int new_h = param.as_int();
                 if (new_h > 0 && new_h != prediction_horizon_) {
@@ -331,7 +350,7 @@ private:
                 mpc_model::holdReference(p_target, ff_linear, ff_angular, prediction_horizon_, dt);
 
             // --- Solve ---
-            mpc_model::buildModel(dt, kTwistLagTau, A_k_, B_);
+            mpc_model::buildModel(dt, kTwistLagTau, twist_speed_ratio_, A_k_, B_);
             Eigen::VectorXd u_optimal(6);
             Eigen::VectorXd u_max(6);
             u_max << max_linear_vel_, max_linear_vel_, max_linear_vel_,
