@@ -1,11 +1,11 @@
 {"type":"hello","protocol":1,"client":"IntraopPlanner"}
 {"type":"ping"}
-{"type":"align","id":"a1","segment":"L4-R","drb_tool":"drb_globus","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold"}
+{"type":"align","id":"a1","segment":"L4-R","drb_tool":"drb","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold"}
 {"type":"retract","id":"r1"}
 {"type":"stop","id":"s1"}
 {"type":"hello","protocol":1,"server":"slicer_bridge","standoff_mm":100.0}
 {"type":"reply","id":"a1","accepted":false,"reason":"Robot not armed on the dashboard"}
 {"type":"status","armed":true,"robot_ready":true,"phase":"holding","segment":"L4-R","request_id":"a1","position_error_mm":0.6,"angle_error_deg":0.4,"plan_moved_mm":null,"reason":""}
-{"type":"align","id":"a2","segment":"L4-R","drb_tool":"drb_globus","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.0,0.0],"length_mm":45.0,"mode":"hold","_expect":"zero direction"}
-{"type":"align","id":"a3","drb_tool":"drb_globus","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold","_expect":"missing segment"}
-{"type":"align","id":"a4","segment":"L4-R","drb_tool":"drb_globus","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[NaN,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold"}
+{"type":"align","id":"a2","segment":"L4-R","drb_tool":"drb","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.0,0.0],"length_mm":45.0,"mode":"hold","_expect":"zero direction"}
+{"type":"align","id":"a3","drb_tool":"drb","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[12.5,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold","_expect":"missing segment"}
+{"type":"align","id":"a4","segment":"L4-R","drb_tool":"drb","drb_file_sha256":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa","entry_mm":[NaN,-3.0,40.0],"direction":[0.0,0.6,-0.8],"length_mm":45.0,"mode":"hold"}

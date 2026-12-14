@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Stand-in for IntraopPlanner on the robot link, for bench tests. Standard library only.
 
-    fake_slicer_client.py <host> <port> [--align X,Y,Z DX,DY,DZ LENGTH_MM] [--drb drb_globus]
+    fake_slicer_client.py <host> <port> [--align X,Y,Z DX,DY,DZ LENGTH_MM] [--drb drb]
                           [--sha HEX | --drb-file PATH] [--segment L4-R] [--after S]
                           [--retract-after S] [--stop-after S] [--quiet-after S]
 
@@ -29,7 +29,7 @@ def main():
     ap.add_argument('host')
     ap.add_argument('port', type=int)
     ap.add_argument('--align', nargs=3, metavar=('ENTRY_MM', 'DIRECTION', 'LENGTH_MM'))
-    ap.add_argument('--drb', default='drb_globus')
+    ap.add_argument('--drb', default='drb')
     ap.add_argument('--sha', default='')
     ap.add_argument('--drb-file', help='compute --sha from this .aimtool file')
     ap.add_argument('--segment', default='L4-R')

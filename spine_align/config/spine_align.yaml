@@ -10,7 +10,7 @@ spine_align:
     # Where the tool stops on the screw axis (m)
     standoff_m: 0.10                # tip this far short of the entry point
     approach_extra_m: 0.10          # first waypoint this much further back on the axis
-    max_start_distance_m: 0.30      # refuse to start from further than this from the first waypoint
+    max_start_distance_m: 0.50      # refuse to start from further than this from the first waypoint
 
     # Pace of the streamed reference
     approach_speed_mps: 0.03

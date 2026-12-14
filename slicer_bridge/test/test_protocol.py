@@ -82,7 +82,7 @@ def test_status_requires_every_field():
 
 def test_align_converts_mm_to_m():
     req = pr.parse_align(example('align'))
-    assert req.request_id == 'a1' and req.segment == 'L4-R' and req.drb_tool == 'drb_globus'
+    assert req.request_id == 'a1' and req.segment == 'L4-R' and req.drb_tool == 'drb'
     assert req.entry_m == pytest.approx((0.0125, -0.003, 0.040))
     assert req.direction == pytest.approx((0.0, 0.6, -0.8))
     assert req.length_m == pytest.approx(0.045)

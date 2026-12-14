@@ -13,7 +13,7 @@ from launch_ros.actions import Node
 
 def generate_launch_description():
     return LaunchDescription([
-        DeclareLaunchArgument('tool', default_value='end_effector_comply',
+        DeclareLaunchArgument('tool', default_value='end_effector',
                               description='camera lock tool: its .aimtool name and its node name'),
         DeclareLaunchArgument('ws_src', default_value='/home/dian/faaiq/spine_robot_ws/src',
                               description='Path to the workspace src directory'),

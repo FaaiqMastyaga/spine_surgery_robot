@@ -1,3 +1,3 @@
 # Read by launch/spine_align.launch.py (plain YAML, not ROS parameters).
 use_sim: false                        # true: Elfin simulation, false: real hardware
-camera_lock_tool: end_effector_comply # the tool on the end effector that locks the camera
+camera_lock_tool: end_effector        # the tool on the end effector that locks the camera

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Same-PC development only: make ROS's copy of the case DRB a symlink to Slicer's file, so the
 # two can never differ. On the two-PC deployment, copy the file to the ROS PC instead.
-#   link_slicer_drb.sh <case_drb_id>          e.g. link_slicer_drb.sh drb_globus
+#   link_slicer_drb.sh <case_drb_id>          e.g. link_slicer_drb.sh drb
 # TOOLS_DIR (default /home/dian/.aimooe/tools/surface_tracking) and SLICER_TOOLS override the dirs.
 set -euo pipefail
 id="${1:?usage: link_slicer_drb.sh <case_drb_id>}"

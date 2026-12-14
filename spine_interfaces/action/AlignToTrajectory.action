@@ -1,7 +1,7 @@
 # Align the tool on a planned screw axis (spine_align executive).
 # Goal: the plan in the case DRB's frame, in metres.
 string segment                   # e.g. "L4-R"
-string drb_frame                 # TF frame of the case DRB, e.g. "drb_globus"
+string drb_frame                 # TF frame of the case DRB, e.g. "drb"
 geometry_msgs/Point entry        # screw head (entry point), m, in drb_frame
 geometry_msgs/Vector3 direction  # unit vector, head -> tip, in drb_frame
 float64 length                   # screw length, m
