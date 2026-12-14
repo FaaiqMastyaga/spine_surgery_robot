@@ -20,6 +20,7 @@ find_package(Eigen3 REQUIRED)
 add_executable(rigid_body_aligner src/rigid_body_aligner.cpp)
 
 target_include_directories(rigid_body_aligner PUBLIC
+  $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${EIGEN3_INCLUDE_DIR}>
 )
 
@@ -48,5 +49,11 @@ install(TARGETS
   rigid_body_aligner
   DESTINATION lib/${PROJECT_NAME}
 )
+
+if(BUILD_TESTING)
+  find_package(ament_cmake_gtest REQUIRED)
+  ament_add_gtest(test_lock_check test/test_lock_check.cpp)
+  target_include_directories(test_lock_check PRIVATE include ${EIGEN3_INCLUDE_DIR})
+endif()
 
 ament_package()

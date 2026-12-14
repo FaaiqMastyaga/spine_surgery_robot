@@ -41,10 +41,11 @@ def generate_launch_description():
         cmd=['ros2', 'launch', 'spine_camera_lock', 'calibration.launch.py', f'tool:={aligner_tool}'],
         output='screen')
 
+    camera_lock_config = os.path.join(get_package_share_directory('spine_camera_lock'), 'config')
     camera_lock = Node(
         package='spine_camera_lock', executable='rigid_body_aligner', name=aligner_tool,
-        parameters=[os.path.join(get_package_share_directory('spine_camera_lock'), 'config',
-                                 'marker_config.yaml')],
+        parameters=[os.path.join(camera_lock_config, 'marker_config.yaml'),
+                    os.path.join(camera_lock_config, 'lock_check.yaml')],
         output='screen', respawn=True, respawn_delay=2.0)
 
     if use_sim:

@@ -18,6 +18,7 @@ rosidl_generate_interfaces(${PROJECT_NAME}
   "action/AlignToTrajectory.action"
   "msg/AlignStatus.msg"
   "msg/AlignmentTelemetry.msg"
+  "msg/CameraLockStatus.msg"
   "msg/BridgeStatus.msg"
   "msg/DashboardStatus.msg"
   "msg/JogCommand.msg"

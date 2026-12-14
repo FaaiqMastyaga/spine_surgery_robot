@@ -1,0 +1,17 @@
+# Camera lock consistency check (rigid_body_aligner, pivot mode). Loaded after marker_config.yaml,
+# which calibration.py rewrites; these limits live here so it never touches them.
+# Set the limits from the residual measured across the workspace (/camera_lock/status at 5+
+# poses with the end effector in view), with a margin above the worst value.
+/**:
+  ros__parameters:
+    check_rate_hz: 20.0         # most checks per second (each waits for the matching robot TF)
+    max_position_mm: 3.0        # gap over this (or over the angle) counts as exceeding
+    max_angle_deg: 1.5
+    stale_after_s: 0.5          # exceeding this long without a sample within limits -> stale
+    unverified_after_s: 0.5     # no frame seen this long (tool out of view) -> unverified
+    min_exceed_samples: 3       # and at least this many exceeding samples (one poor frame is not enough)
+    min_check_markers: 4        # fits from fewer markers are not judged
+    # The arm moving faster than this (marker holder, from forward kinematics over 50 ms): frames
+    # are seen but not judged, since camera latency grows the gap with speed.
+    max_check_speed_mm_s: 10.0
+    max_check_rot_dps: 3.0
