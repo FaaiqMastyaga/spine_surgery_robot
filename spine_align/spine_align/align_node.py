@@ -9,6 +9,8 @@ Wiring only: the maths is spine_align.geometry, the rules spine_align.phases.
 - While moving or holding it streams a ramped target pose to the MPC at control_rate_hz and
   raises /tracking_active_flag, which lets dashboard_server pass the MPC's twist to Servo.
 - Publishes ~/status (AlignStatus) at 10 Hz and on change, and ~/plan_marker in the DRB frame.
+- Follows the camera lock check (/camera_lock/status): Align needs it 'ok'; while streaming,
+  'stale' or 'locking' stops the arm where it is; 'unverified' or a silent check only warns.
 """
 from __future__ import annotations
 
@@ -31,7 +33,7 @@ from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker
 
 from spine_interfaces.action import AlignToTrajectory
-from spine_interfaces.msg import AlignStatus, BridgeStatus
+from spine_interfaces.msg import AlignStatus, BridgeStatus, CameraLockStatus
 
 from . import geometry as geo
 from . import phases as ph
@@ -72,6 +74,8 @@ class AlignNode(Node):
         self.drb_moved_warn_mm = p('drb_moved_warn_mm', 2.0).value
         self.control_rate_hz = p('control_rate_hz', 100.0).value
         self.require_bridge_gate = p('require_bridge_gate', True).value
+        self.require_lock_check = p('require_lock_check', True).value
+        lock_check_topic = p('lock_check_topic', '/camera_lock/status').value
         target_topic = p('target_pose_topic', '/align/target_pose').value
 
         self.lock = threading.RLock()
@@ -87,6 +91,7 @@ class AlignNode(Node):
         self.robot_enabled = False
         self.robot_faulted = False
         self.bridge_armed, self.bridge_t = False, -math.inf
+        self.lock_check_msg, self.lock_check_t = None, -math.inf
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -101,6 +106,7 @@ class AlignNode(Node):
         self.create_subscription(Bool, '/enable_state', self._on_enable, 10)
         self.create_subscription(Bool, '/fault_state', self._on_fault, 10)
         self.create_subscription(BridgeStatus, '/slicer_bridge/status', self._on_bridge, 10)
+        self.create_subscription(CameraLockStatus, lock_check_topic, self._on_lock_check, 10)
 
         services = MutuallyExclusiveCallbackGroup()
         self.create_service(Trigger, '~/retract', self._srv_retract, callback_group=services)
@@ -140,6 +146,13 @@ class AlignNode(Node):
     def _on_bridge(self, msg):
         self.bridge_armed, self.bridge_t = bool(msg.armed), self._now()
 
+    def _on_lock_check(self, msg):
+        self.lock_check_msg, self.lock_check_t = msg.state, self._now()
+
+    def _lock_check(self) -> str:
+        return ph.lock_check_state(self.lock_check_msg, self._now() - self.lock_check_t,
+                                   self.require_lock_check)
+
     def _lookup(self, parent, child):
         return self.tf_buffer.lookup_transform(parent, child, Time())
 
@@ -172,6 +185,7 @@ class AlignNode(Node):
         return ph.Preconditions(
             robot_enabled=self.robot_enabled, robot_faulted=self.robot_faulted,
             servo_alive=self._now() - self.servo_t <= SERVO_ALIVE_S, lock_present=lock_present,
+            lock_check=self._lock_check(),
             drb_age_s=drb_age, start_distance_m=distance, mode=goal.mode, gate_ok=gate_ok)
 
     def _frozen_drb(self, drb_frame):
@@ -285,7 +299,15 @@ class AlignNode(Node):
                 if self.machine.phase != before:
                     self._halt_motion()
                     self.get_logger().warn(f'Align stopped: {self.machine.reason}')
-            self._update_plan_moved()
+            lock_check = self._lock_check()
+            if self.machine.streams_target:
+                before = self.machine.phase
+                self.machine.on_lock_check(lock_check)
+                if self.machine.phase != before:
+                    self._halt_motion()
+                    self.get_logger().warn(f'Align stopped: {self.machine.reason}')
+            patient = self._update_plan_moved()
+            self.warning = '; '.join(w for w in (patient, ph.lock_check_warning(lock_check)) if w)
             if not self.machine.streams_target or self.segment is None:
                 return
             seg = self.segment
@@ -338,22 +360,23 @@ class AlignNode(Node):
         self.target_pub.publish(msg)
         self.flag_pub.publish(Bool(data=True))
 
-    def _update_plan_moved(self):
+    def _update_plan_moved(self) -> str:
+        """Updates plan_moved; returns the patient-moved warning, or ''."""
         if self.plan is None or self.plan['T_base_drb'] is None:
-            return
+            return ''
         age = self._drb_age(self.plan['drb_frame'])
         if age is None or age > self.drb_max_age_s:
             self.plan_moved = math.nan
-            return
+            return ''
         try:
             live = geo.compose(_pose_from_tf(self._lookup(self.base_frame, self.camera_frame)),
                                _pose_from_tf(self._lookup(self.camera_frame, self.plan['drb_frame'])))
         except TransformException:
             self.plan_moved = math.nan
-            return
+            return ''
         self.plan_moved = geo.plan_moved_mm(self.plan['T_base_drb'], live, self.plan['entry'])
-        self.warning = (f'patient moved {self.plan_moved:.1f} mm since Align'
-                        if self.plan_moved > self.drb_moved_warn_mm else '')
+        return (f'patient moved {self.plan_moved:.1f} mm since Align'
+                if self.plan_moved > self.drb_moved_warn_mm else '')
 
     # ---------- services ----------
     def _srv_retract(self, _req, res):

@@ -6,7 +6,12 @@ import pytest
 from spine_align import phases as ph
 
 OK = ph.Preconditions(robot_enabled=True, robot_faulted=False, servo_alive=True, lock_present=True,
-                      drb_age_s=0.02, start_distance_m=0.1, mode='hold', gate_ok=True)
+                      lock_check='ok', drb_age_s=0.02, start_distance_m=0.1, mode='hold', gate_ok=True)
+
+LOCKING_TEXT = 'camera lock missing: wait for the aligner to lock'
+NONE_TEXT = 'camera lock check not running'
+UNVERIFIED_TEXT = 'camera lock unverified: keep the end effector in view of the camera'
+STALE_TEXT = 'camera lock stale: camera or robot base moved; find the cause, then re-lock'
 
 
 def check(pre):
@@ -24,6 +29,11 @@ def test_check_passes_when_all_ok():
     (dict(robot_faulted=True), 'robot in fault'),
     (dict(servo_alive=False), 'Servo not running: start it on the dashboard'),
     (dict(lock_present=False), 'camera lock missing: wait for the aligner to lock'),
+    (dict(lock_check='locking'), LOCKING_TEXT),
+    (dict(lock_check='none'), NONE_TEXT),
+    (dict(lock_check='unverified'), UNVERIFIED_TEXT),
+    (dict(lock_check='stale'), STALE_TEXT),
+    (dict(lock_check='bogus'), NONE_TEXT),
     (dict(drb_age_s=None), 'DRB not visible'),
     (dict(drb_age_s=0.4), 'DRB not visible'),
     (dict(start_distance_m=0.42), 'move closer first: jog or home (start is 420 mm away, limit 300 mm)'),
@@ -173,3 +183,61 @@ def test_settle_counter_reset():
     c.update(True, 0.0, 0.0, 1.0, 1.0)
     c.reset()
     assert c.update(False, 0.0, 0.0, 1.0, 1.0) is False
+
+
+def test_lock_check_after_lock_present_before_drb():
+    pre = replace(OK, lock_check='stale', drb_age_s=None)
+    assert check(pre) == STALE_TEXT
+    assert check(replace(pre, lock_present=False)) == LOCKING_TEXT
+
+
+@pytest.mark.parametrize('state, age_s, required, expected', [
+    (None, 0.0, True, 'none'),
+    ('ok', 1.5, True, 'none'),
+    ('stale', 0.2, True, 'stale'),
+    ('ok', 0.2, True, 'ok'),
+    (None, 9.0, False, 'ok'),
+    ('stale', 0.2, False, 'ok'),
+])
+def test_lock_check_state(state, age_s, required, expected):
+    assert ph.lock_check_state(state, age_s, required) == expected
+
+
+@pytest.mark.parametrize('state, text', [
+    ('unverified', UNVERIFIED_TEXT), ('none', NONE_TEXT), ('ok', ''), ('stale', ''), ('locking', ''),
+])
+def test_lock_check_warning(state, text):
+    assert ph.lock_check_warning(state) == text
+
+
+def machine_in(phase):
+    m = moving_machine()
+    if phase in ('aligning', 'holding'):
+        m.on_settled()
+    if phase == 'holding':
+        m.on_settled()
+    if phase == 'retracting':
+        m.retract()
+    assert m.phase == phase
+    return m
+
+
+@pytest.mark.parametrize('phase', ['approaching', 'aligning', 'holding', 'retracting'])
+@pytest.mark.parametrize('state, text', [('stale', STALE_TEXT), ('locking', LOCKING_TEXT)])
+def test_on_lock_check_stops_streaming_on_stale_and_locking(phase, state, text):
+    m = machine_in(phase)
+    m.on_lock_check(state)
+    assert (m.phase, m.reason) == ('stopped', text)
+
+
+@pytest.mark.parametrize('state', ['unverified', 'none', 'ok'])
+def test_on_lock_check_ignores_warn_states(state):
+    m = machine_in('holding')
+    m.on_lock_check(state)
+    assert m.phase == 'holding'
+
+
+def test_on_lock_check_ignores_idle():
+    m = ph.AlignMachine()
+    m.on_lock_check('stale')
+    assert m.phase == 'idle'

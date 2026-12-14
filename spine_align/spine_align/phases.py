@@ -20,6 +20,34 @@ SUPPORTED_MODES = ('hold',)
 # Age (s) of the bridge's last status beyond which a move stops.
 BRIDGE_STALE_S = 1.0
 
+# Age (s) of the camera lock check's last status beyond which it counts as 'none'.
+LOCK_CHECK_STALE_S = 1.0
+
+# The camera lock check's states (spine_camera_lock /camera_lock/status, plus 'none' when it is
+# silent) other than 'ok', and what the operator is told.
+LOCK_REASONS = {
+    'locking': 'camera lock missing: wait for the aligner to lock',
+    'none': 'camera lock check not running',
+    'unverified': 'camera lock unverified: keep the end effector in view of the camera',
+    'stale': 'camera lock stale: camera or robot base moved; find the cause, then re-lock',
+}
+# While streaming, these stop the arm; the others only warn.
+LOCK_STOPS = ('stale', 'locking')
+
+
+def lock_check_state(state: Optional[str], age_s: float, required: bool) -> str:
+    """The lock check state to act on: 'ok' when the check is not required, 'none' when silent."""
+    if not required:
+        return 'ok'
+    if state is None or age_s > LOCK_CHECK_STALE_S:
+        return 'none'
+    return state
+
+
+def lock_check_warning(state: str) -> str:
+    """The warning to show for a lock check state that does not stop the arm, else ''."""
+    return LOCK_REASONS[state] if state in ('unverified', 'none') else ''
+
 
 @dataclass(frozen=True)
 class Preconditions:
@@ -27,6 +55,7 @@ class Preconditions:
     robot_faulted: bool
     servo_alive: bool            # a /servo_node/status message within 0.5 s
     lock_present: bool           # the base <- camera lock is on TF
+    lock_check: str              # lock_check_state(): ok, locking, none, unverified or stale
     drb_age_s: Optional[float]   # None: the DRB was never seen
     start_distance_m: float      # from the tool to the approach waypoint
     mode: str
@@ -47,6 +76,8 @@ def check(pre: Preconditions, drb_max_age_s: float, max_start_distance_m: float)
         return 'Servo not running: start it on the dashboard'
     if not pre.lock_present:
         return 'camera lock missing: wait for the aligner to lock'
+    if pre.lock_check != 'ok':
+        return LOCK_REASONS.get(pre.lock_check, LOCK_REASONS['none'])
     if pre.drb_age_s is None or pre.drb_age_s > drb_max_age_s:
         return 'DRB not visible'
     if pre.start_distance_m > max_start_distance_m:
@@ -89,6 +120,10 @@ class AlignMachine:
     def on_servo_status(self, code: int) -> None:
         if self.phase in MOVING and servo_status.is_halt(code):
             self.stop(servo_status.text(code))
+
+    def on_lock_check(self, state: str) -> None:
+        if self.phase in STREAMING and state in LOCK_STOPS:
+            self.stop(LOCK_REASONS[state])
 
     def on_gate(self, armed: bool, last_bridge_status_age_s: float) -> None:
         if self.phase not in STREAMING:

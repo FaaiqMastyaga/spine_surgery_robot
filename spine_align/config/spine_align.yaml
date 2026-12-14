@@ -33,3 +33,8 @@ spine_align:
 
     # false only for bench tests without slicer_bridge
     require_bridge_gate: true
+
+    # Camera lock check (spine_camera_lock): Align needs it ok; stale or re-locking stops a move.
+    # false only for bench tests without a camera, or a camera lock in direct mode (no check)
+    require_lock_check: true
+    lock_check_topic: /camera_lock/status
