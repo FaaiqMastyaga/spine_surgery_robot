@@ -60,6 +60,7 @@ class Preconditions:
     start_distance_m: float      # from the tool to the approach waypoint
     mode: str
     gate_ok: bool                # armed per a fresh bridge status (or the gate is not required)
+    reach_problem: str = ''      # reach.choose_roll(): why the joints cannot follow the path
 
 
 def check(pre: Preconditions, drb_max_age_s: float, max_start_distance_m: float) -> Optional[str]:
@@ -83,7 +84,7 @@ def check(pre: Preconditions, drb_max_age_s: float, max_start_distance_m: float)
     if pre.start_distance_m > max_start_distance_m:
         return (f'move closer first: jog or home (start is {pre.start_distance_m * 1000:.0f} mm away, '
                 f'limit {max_start_distance_m * 1000:.0f} mm)')
-    return None
+    return pre.reach_problem or None
 
 
 class AlignMachine:

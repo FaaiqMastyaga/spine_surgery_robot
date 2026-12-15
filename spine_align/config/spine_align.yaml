@@ -13,10 +13,20 @@ spine_align:
     max_start_distance_m: 0.50      # refuse to start from further than this from the first waypoint
 
     # Pace of the streamed reference
-    approach_speed_mps: 0.03
-    approach_rot_speed_dps: 10.0
+    # Keep at or below spine_controller's max_linear_vel x mpc_twist_speed_ratio (0.1 x 0.12 m/s):
+    # a faster ramp leaves the arm behind, and long approaches stop on settle_timeout_s.
+    approach_speed_mps: 0.012
+    # The arm turns at about 5 deg/s at most (measured 2026-12-15, commanded at 10). Keep this below
+    # it: the roll away from the joint limits must keep up with the move.
+    approach_rot_speed_dps: 4.0
     insert_speed_mps: 0.01          # the last stretch along the axis
     control_rate_hz: 100.0
+
+    # Joint limits: Align rolls the tool about the screw axis, as little as needed, so that every
+    # joint stays clear of its limits on the whole path, and refuses if no roll does.
+    # Keep above elfin_servo.yaml joint_limit_margin (0.1), where Servo halts.
+    joint_clearance_rad: 0.15
+    max_roll_deg: 60.0              # each way, from the tool's roll when Align is pressed
 
     # When a waypoint counts as reached
     waypoint_tol_mm: 2.0

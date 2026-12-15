@@ -4,7 +4,8 @@ Wiring only: the maths is spine_align.geometry, the rules spine_align.phases.
 
 - Action /spine_align/align (AlignToTrajectory): checks the preconditions, freezes the DRB
   pose (mean of fresh camera -> DRB frames, composed with the base <- camera lock), computes
-  the approach and final waypoints on the axis, and succeeds once holding.
+  the approach and final waypoints on the axis, rolls the tool about the axis if a joint would
+  otherwise come too close to its limit (spine_align.reach), and succeeds once holding.
 - Services ~/retract and ~/stop (std_srvs/Trigger). Cancelling the goal is a stop.
 - While moving or holding it streams a ramped target pose to the MPC at control_rate_hz and
   raises /tracking_active_flag, which lets dashboard_server pass the MPC's twist to Servo.
@@ -17,6 +18,7 @@ from __future__ import annotations
 import math
 import threading
 import time
+import xml.etree.ElementTree as ET
 
 import numpy as np
 import rclpy
@@ -27,7 +29,9 @@ from rclpy.duration import Duration
 from rclpy.executors import MultiThreadedExecutor
 from rclpy.node import Node
 from rclpy.time import Time
-from std_msgs.msg import Bool, Int8
+from rclpy.qos import DurabilityPolicy, QoSProfile
+from sensor_msgs.msg import JointState
+from std_msgs.msg import Bool, Int8, String
 from std_srvs.srv import Trigger
 from tf2_ros import Buffer, TransformException, TransformListener
 from visualization_msgs.msg import Marker
@@ -37,10 +41,12 @@ from spine_interfaces.msg import AlignStatus, BridgeStatus, CameraLockStatus
 
 from . import geometry as geo
 from . import phases as ph
+from . import reach
 from . import servo_status
 
 SERVO_ALIVE_S = 0.5
 DRB_AVERAGE_WAIT_S = 0.5
+JOINTS_MAX_AGE_S = 0.5
 
 
 def _pose_from_tf(tf) -> geo.Pose:
@@ -67,6 +73,8 @@ class AlignNode(Node):
         self.waypoint_tol_deg = p('waypoint_tol_deg', 2.0).value
         self.final_tol_mm = p('final_tol_mm', 1.0).value
         self.final_tol_deg = p('final_tol_deg', 1.0).value
+        self.joint_clearance_rad = p('joint_clearance_rad', 0.15).value
+        self.max_roll_deg = p('max_roll_deg', 60.0).value
         self.settle_cycles = p('settle_cycles', 20).value
         self.settle_timeout_s = p('settle_timeout_s', 10.0).value
         self.drb_max_age_s = p('drb_max_age_s', 0.15).value
@@ -92,6 +100,8 @@ class AlignNode(Node):
         self.robot_faulted = False
         self.bridge_armed, self.bridge_t = False, -math.inf
         self.lock_check_msg, self.lock_check_t = None, -math.inf
+        self.arm = None           # reach.Arm, once /robot_description has arrived
+        self.joints, self.joints_t = {}, -math.inf
 
         self.tf_buffer = Buffer()
         self.tf_listener = TransformListener(self.tf_buffer, self)
@@ -107,6 +117,10 @@ class AlignNode(Node):
         self.create_subscription(Bool, '/fault_state', self._on_fault, 10)
         self.create_subscription(BridgeStatus, '/slicer_bridge/status', self._on_bridge, 10)
         self.create_subscription(CameraLockStatus, lock_check_topic, self._on_lock_check, 10)
+
+        self.create_subscription(JointState, '/joint_states', self._on_joints, 10)
+        self.create_subscription(String, '/robot_description', self._on_description,
+                                 QoSProfile(depth=1, durability=DurabilityPolicy.TRANSIENT_LOCAL))
 
         services = MutuallyExclusiveCallbackGroup()
         self.create_service(Trigger, '~/retract', self._srv_retract, callback_group=services)
@@ -149,6 +163,16 @@ class AlignNode(Node):
     def _on_lock_check(self, msg):
         self.lock_check_msg, self.lock_check_t = msg.state, self._now()
 
+    def _on_joints(self, msg):
+        self.joints, self.joints_t = dict(zip(msg.name, msg.position)), self._now()
+
+    def _on_description(self, msg):
+        try:
+            self.arm = reach.Arm.from_urdf(msg.data, self.base_frame, self.tool_frame)
+        except (ValueError, ET.ParseError) as e:
+            self.arm = None
+            self.get_logger().error(f'robot description not usable, Align will refuse: {e}')
+
     def _lock_check(self) -> str:
         return ph.lock_check_state(self.lock_check_msg, self._now() - self.lock_check_t,
                                    self.require_lock_check)
@@ -178,7 +202,18 @@ class AlignNode(Node):
         goal_handle.abort()
         return AlignToTrajectory.Result(success=False, phase=self.machine.phase, reason=reason)
 
-    def _preconditions(self, goal, current: geo.Pose, approach: geo.Pose | None, lock_present, drb_age):
+    def _choose_roll(self, current: geo.Pose, approach: geo.Pose, final: geo.Pose, direction) -> reach.RollChoice:
+        """The waypoints with the tool rolled clear of the joint limits, or the problem."""
+        arm, joints = self.arm, self.joints
+        if arm is None:
+            return reach.RollChoice(problem='robot model not received: is the robot driver running?')
+        if self._now() - self.joints_t > JOINTS_MAX_AGE_S or not all(n in joints for n in arm.names):
+            return reach.RollChoice(problem='joint angles not received: is the robot driver running?')
+        return reach.choose_roll(arm, np.array([joints[n] for n in arm.names]), current, approach, final,
+                                 direction, self.joint_clearance_rad, self.max_roll_deg)
+
+    def _preconditions(self, goal, current: geo.Pose, approach: geo.Pose | None, lock_present, drb_age,
+                       reach_problem=''):
         gate_ok = (not self.require_bridge_gate) or (
             self.bridge_armed and self._now() - self.bridge_t <= ph.BRIDGE_STALE_S)
         distance = math.inf if approach is None else float(np.linalg.norm(approach.p - current.p))
@@ -186,7 +221,8 @@ class AlignNode(Node):
             robot_enabled=self.robot_enabled, robot_faulted=self.robot_faulted,
             servo_alive=self._now() - self.servo_t <= SERVO_ALIVE_S, lock_present=lock_present,
             lock_check=self._lock_check(),
-            drb_age_s=drb_age, start_distance_m=distance, mode=goal.mode, gate_ok=gate_ok)
+            drb_age_s=drb_age, start_distance_m=distance, mode=goal.mode, gate_ok=gate_ok,
+            reach_problem=reach_problem)
 
     def _frozen_drb(self, drb_frame):
         """Mean of drb_average_frames fresh camera -> DRB poses, composed with the lock."""
@@ -232,8 +268,15 @@ class AlignNode(Node):
                 except ValueError as e:
                     return self._abort(goal_handle, f'bad plan: {e}')
 
+        # Up to about a second of arithmetic: outside the lock, so a running hold keeps streaming.
+        choice = reach.RollChoice()
+        if approach is not None and np.linalg.norm(approach.p - current.p) <= self.max_start_distance_m:
+            choice = self._choose_roll(current, approach, final, T_base_drb.R @ direction)
+            if not choice.problem:
+                approach, final = choice.approach, choice.final
+
         with self.lock:
-            reason = ph.check(self._preconditions(goal, current, approach, lock_present, drb_age),
+            reason = ph.check(self._preconditions(goal, current, approach, lock_present, drb_age, choice.problem),
                               self.drb_max_age_s, self.max_start_distance_m)
             if reason is None and self.machine.phase in ph.MOVING:
                 reason = f'busy: {self.machine.phase}'
@@ -245,7 +288,8 @@ class AlignNode(Node):
             self.warning = ''
             self.machine.start(goal.segment, bytes(goal_handle.goal_id.uuid).hex())
             self._begin_segment(current, approach, self.approach_speed_mps, final=False)
-        self.get_logger().info(f'Align {goal.segment}: approaching')
+        roll = f', tool rolled {choice.roll_deg:+.0f}° to clear the joint limits' if choice.roll_deg else ''
+        self.get_logger().info(f'Align {goal.segment}: approaching{roll}')
         self._publish_marker()
 
         while rclpy.ok():

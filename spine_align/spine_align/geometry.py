@@ -40,6 +40,13 @@ def inverse(a: Pose) -> Pose:
     return Pose(-a.R.T @ a.p, a.R.T)
 
 
+def rotation_about(axis: np.ndarray, angle: float) -> np.ndarray:
+    """The rotation by angle (rad) about a unit axis."""
+    x, y, z = axis
+    k = np.array([[0.0, -z, y], [z, 0.0, -x], [-y, x, 0.0]])
+    return np.eye(3) + math.sin(angle) * k + (1.0 - math.cos(angle)) * k @ k
+
+
 def _unit(v, what='vector') -> np.ndarray:
     v = np.asarray(v, dtype=float).reshape(3)
     n = float(np.linalg.norm(v))
@@ -92,6 +99,11 @@ def waypoints(T_base_drb: Pose, entry_drb: np.ndarray, direction_drb: np.ndarray
     approach = Pose(entry - (standoff_m + approach_extra_m) * d, R)
     final = Pose(entry - standoff_m * d, R)
     return approach, final
+
+
+def rolled(pose: Pose, direction: np.ndarray, angle: float) -> Pose:
+    """The pose turned in place by angle (rad) about a direction given in its parent frame."""
+    return Pose(pose.p, rotation_about(_unit(direction, 'direction'), angle) @ pose.R)
 
 
 def quat_from_matrix(R: np.ndarray) -> np.ndarray:

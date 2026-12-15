@@ -241,3 +241,9 @@ def test_on_lock_check_ignores_idle():
     m = ph.AlignMachine()
     m.on_lock_check('stale')
     assert m.phase == 'idle'
+
+
+def test_unreachable_plan_is_refused_last():
+    pre = replace(OK, reach_problem='joint 3 would reach its limit')
+    assert check(pre) == 'joint 3 would reach its limit'
+    assert check(replace(pre, start_distance_m=0.42)).startswith('move closer first')
