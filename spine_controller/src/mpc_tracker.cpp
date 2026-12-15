@@ -125,6 +125,8 @@ private:
     geometry_msgs::msg::Twist cartesian_twist_;
     bool has_target_pose_ = false;
     bool has_target_twist_ = false;
+    bool target_stale_ = false;  // the target is too old, and that was logged
+    rclcpp::Time stale_stamp_;   // when the last target before the gap was stamped
 
     // --- MPC ---
     int prediction_horizon_ = 10;
@@ -313,10 +315,20 @@ private:
         }
         const double target_age = (current_time - rclcpp::Time(latest_target_pose_.header.stamp)).seconds();
         if (target_age > target_timeout_s_) {
-            RCLCPP_WARN_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
-                "Target is stale (age %.3f s): halting.", target_age);
+            // Normal at the end of every move, so logged once; a dropout during a move shows up as
+            // this line followed by a short "Target back" gap.
+            if (!target_stale_) {
+                RCLCPP_WARN(this->get_logger(), "No fresh target for %.2f s: holding zero velocity.", target_age);
+                target_stale_ = true;
+                stale_stamp_ = latest_target_pose_.header.stamp;
+            }
             publish_stop(current_time);
             return;
+        }
+        if (target_stale_) {
+            RCLCPP_INFO(this->get_logger(), "Target back after %.2f s: tracking.",
+                        (current_time - stale_stamp_).seconds());
+            target_stale_ = false;
         }
         if (latest_target_pose_.header.frame_id != base_frame_) {
             RCLCPP_ERROR_THROTTLE(this->get_logger(), *this->get_clock(), 1000,
